@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Quarters Basketball Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body { background: #0f172a; color: white; }</style>
+</head>
+<body class="min-h-screen p-6 font-sans">
+  <div class="max-w-4xl mx-auto">
+    <h1 class="text-4xl font-bold text-center mb-2">🏀 LIVE QUARTERS TRACKER</h1>
+    <p id="status" class="text-center text-green-400 mb-6">Auto-updating every 15s</p>
+
+    <!-- Game Selector -->
+    <select id="gameSelect" class="w-full bg-slate-800 text-white p-4 rounded-xl mb-8 text-lg">
+      <option>Loading live games...</option>
+    </select>
+
+    <!-- Scoreboard -->
+    <div id="scoreboard" class="bg-slate-900 rounded-3xl p-8 shadow-2xl">
+      <div class="flex justify-between items-center mb-8">
+        <div id="team1" class="text-center">
+          <img id="team1logo" class="w-24 h-24 mx-auto mb-3" src="">
+          <div id="team1name" class="text-2xl font-bold"></div>
+          <div id="team1score" class="text-7xl font-black text-orange-400">00</div>
+        </div>
+        
+        <div class="text-center">
+          <div id="quarter" class="text-3xl font-bold text-yellow-400">Q1</div>
+          <div id="clock" class="text-4xl font-mono">12:00</div>
+          <div id="liveDot" class="inline-flex items-center gap-2 text-red-500 text-sm mt-2">
+            <span class="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span> LIVE
+          </div>
+        </div>
+
+        <div id="team2" class="text-center">
+          <img id="team2logo" class="w-24 h-24 mx-auto mb-3" src="">
+          <div id="team2name" class="text-2xl font-bold"></div>
+          <div id="team2score" class="text-7xl font-black text-orange-400">00</div>
+        </div>
+      </div>
+
+      <!-- Quarters Table -->
+      <table class="w-full text-center text-lg">
+        <thead>
+          <tr class="text-slate-400">
+            <th></th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>OT</th><th>TOTAL</th>
+          </tr>
+        </thead>
+        <tbody id="quartersTable" class="text-2xl font-bold"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let currentGameId = null;
+    const scoreboardUrl = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard";
+    const summaryBase = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=";
+
+    async function loadGames() {
+      const res = await fetch(scoreboardUrl);
+      const data = await res.json();
+      const select = document.getElementById("gameSelect");
+      select.innerHTML = '<option value="">— Select a live or today’s game —</option>';
+      
+      data.events.forEach(game => {
+        const home = game.competitions[0].competitors[0];
+        const away = game.competitions[0].competitors[1];
+        const status = game.status.type.description;
+        
+        const option = document.createElement("option");
+        option.value = game.id;
+        option.textContent = `${away.team.abbreviation} @ ${home.team.abbreviation} — ${status}`;
+        select.appendChild(option);
+      });
+    }
+
+    async function loadGame(gameId) {
+      if (!gameId) return;
+      currentGameId = gameId;
+      
+      const res = await fetch(summaryBase + gameId);
+      const data = await res.json();
+      
+      const comp = data.header.competitions[0];
+      const team1 = comp.competitors[0]; // usually home
+      const team2 = comp.competitors[1];
+      
+      // Main scoreboard
+      document.getElementById("team1logo").src = team1.team.logos[0].href;
+      document.getElementById("team1name").textContent = team1.team.abbreviation;
+      document.getElementById("team1score").textContent = team1.score;
+      
+      document.getElementById("team2logo").src = team2.team.logos[0].href;
+      document.getElementById("team2name").textContent = team2.team.abbreviation;
+      document.getElementById("team2score").textContent = team2.score;
+      
+      // Current quarter & clock
+      const status = comp.status;
+      document.getElementById("quarter").textContent = status.type.shortDetail || `Q${status.period}`;
+      document.getElementById("clock").textContent = status.displayClock || "—";
+      
+      // Quarters table
+      const tbody = document.getElementById("quartersTable");
+      tbody.innerHTML = `
+        <tr>
+          <td class="font-bold">${team1.team.abbreviation}</td>
+          ${team1.linescores.map(q => `<td>${q.displayValue}</td>`).join('')}
+          <td class="text-orange-400">${team1.score}</td>
+        </tr>
+        <tr>
+          <td class="font-bold">${team2.team.abbreviation}</td>
+          ${team2.linescores.map(q => `<td>${q.displayValue}</td>`).join('')}
+          <td class="text-orange-400">${team2.score}</td>
+        </tr>
+      `;
+    }
+
+    // Auto-refresh every 15 seconds
+    setInterval(() => {
+      if (currentGameId) loadGame(currentGameId);
+    }, 15000);
+
+    // Start app
+    loadGames();
+    document.getElementById("gameSelect").addEventListener("change", e => {
+      loadGame(e.target.value);
+    });
+  </script>
+</body>
+</html>
